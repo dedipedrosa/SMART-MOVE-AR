@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Move AR: Perangkat Keras Komputer</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--board:#0e3b32;--panel:#f4f8f3;--ink:#10231f;--gold:#f2c14e;--copper:#c9702c;--ok:#1f8a4c;--no:#c23b3b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--board) radial-gradient(#2b6354 2px,transparent 3px) 0 0/28px 28px;color:var(--panel);font:500 17px/1.5 Nunito,system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:16px}
+h1,h2{font-family:'Chakra Petch',system-ui,sans-serif;line-height:1.2;margin:.3em 0}
+h1{font-size:clamp(2rem,7vw,3.4rem);color:var(--gold)}
+.card{background:var(--panel);color:var(--ink);border-radius:8px;border-top:8px solid var(--gold);padding:18px}
+label{display:block;font-weight:800;margin:10px 0}
+input,select,textarea{width:100%;font:inherit;padding:9px;border:2px solid #9bb5ab;border-radius:6px}
+button{font:800 1rem Nunito,system-ui,sans-serif;padding:12px 18px;border:0;border-radius:6px;background:var(--gold);color:var(--ink);cursor:pointer;margin:4px 4px 4px 0}
+button.alt{background:#d5e5dd}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:4px solid var(--copper)}
+[hidden]{display:none!important}
+#stage{position:relative;width:100%;aspect-ratio:4/3;max-width:calc(68vh * 4 / 3);margin:auto;background:#06201b;border-radius:8px;overflow:hidden}
+canvas{width:100%;height:100%;display:block}
+.zone{position:absolute;width:30%;height:22%;transform:translate(-50%,-50%);margin:0;padding:4px;background:#f4f8f3e8;border:4px solid var(--copper);font-size:clamp(.72rem,2.3vw,1.2rem);line-height:1.2;overflow:auto}
+#stage.touch{aspect-ratio:auto;max-width:none;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}
+.touch canvas{display:none}
+.touch .zone{position:static;transform:none;width:auto;height:auto;min-height:110px}
+.zone.ok{background:var(--ok);color:#fff}.zone.no{background:var(--no);color:#fff}
+#status{min-height:1.5em;font-weight:800;color:var(--gold)}
+#q{font-size:clamp(1.1rem,3.5vw,1.6rem)}
+</style>
+</head>
+<body>
+<main>
+<section id="menu">
+  <h1>Smart Move AR</h1>
+  <p>Jawab soal perangkat keras komputer dengan gerakan tanganmu.</p>
+  <div class="card">
+    <label>Nama pemain atau kelompok <input id="name" placeholder="Contoh: Kelompok 1"></label>
+    <label>Mode <select id="mode"><option value="latihan">Latihan (tanpa waktu, boleh mengulang)</option><option value="kuis">Kuis (dinilai)</option></select></label>
+    <label>Kontrol <select id="ctrl"><option value="cam">Gerakan tubuh (kamera)</option><option value="touch">Sentuh, mouse, atau tombol 1–4</option></select></label>
+    <label>Jumlah soal <select id="count"><option>5</option><option selected>10</option><option value="999">Semua</option></select></label>
+    <label>Waktu per soal pada mode kuis <select id="time"><option value="20">20 detik</option><option value="30" selected>30 detik</option><option value="45">45 detik</option></select></label>
+    <button id="start">Mulai bermain</button>
+    <details><summary>Menu guru: ubah soal</summary>
+      <p>Satu baris per soal: pertanyaan | jawaban benar | salah | salah | salah | penjelasan</p>
+      <textarea id="bank" rows="10"></textarea>
+      <button id="save">Simpan soal</button><button class="alt" id="reset">Pakai soal bawaan</button>
+      <p id="saved" role="status"></p>
+    </details>
+  </div>
+</section>
+
+<section id="game" hidden>
+  <button class="alt" id="back">Ke menu</button>
+  <button class="alt" id="skipCal" hidden>Gunakan sentuh saja</button>
+  <button class="alt" id="recal" hidden>Kalibrasi ulang</button>
+  <p id="info"></p>
+  <h2 id="q"></h2>
+  <p id="status" role="status"></p>
+  <div id="stage"><canvas id="cv" width="640" height="480"></canvas></div>
+  <p id="explain"></p>
+  <button id="next" hidden>Soal berikutnya</button>
+</section>
+
+<section id="result" class="card" hidden>
+  <h2 id="score"></h2>
+  <div id="review"></div>
+  <button id="again">Main lagi</button>
+</section>
+</main>
+
+<script>
+const DEFAULT=`Komponen yang disebut otak komputer adalah…|CPU (prosesor)|RAM|Monitor|Power supply|CPU memproses semua instruksi.
+Penyimpanan sementara yang isinya hilang saat komputer mati adalah…|RAM|SSD|Harddisk|Flashdisk|RAM bersifat volatile.
+Manakah yang termasuk perangkat masukan (input)?|Keyboard|Printer|Speaker|Proyektor|Keyboard mengirim data ke komputer.
+Manakah yang termasuk perangkat keluaran (output)?|Monitor|Mouse|Scanner|Mikrofon|Monitor menampilkan hasil pemrosesan.
+Papan utama tempat komponen komputer terhubung disebut…|Motherboard|Sound card|Casing|Heatsink|Motherboard menghubungkan antarkomponen.
+Perangkat yang menyalurkan daya listrik ke komponen adalah…|Power supply|VGA card|Modem|Prosesor|Power supply mengubah arus listrik AC menjadi DC.
+Penyimpanan tanpa piringan berputar adalah…|SSD|Harddisk (HDD)|DVD|Disket|SSD memakai memori flash.
+Alat untuk mengubah dokumen kertas menjadi gambar digital adalah…|Scanner|Printer|Plotter|Monitor|Scanner memindai dokumen.
+Komponen yang mengolah tampilan grafis adalah…|VGA card (GPU)|LAN card|Sound card|RAM|GPU mengolah gambar dan video.
+Fungsi kipas dan heatsink pada prosesor adalah…|Menurunkan suhu|Menambah memori|Menyimpan data|Menghubungkan internet|Pendingin mencegah prosesor terlalu panas.
+ROM pada komputer umumnya menyimpan…|Firmware (BIOS/UEFI)|Dokumen pengguna|Hasil unduhan|Riwayat peramban|Firmware dipakai saat komputer dinyalakan.
+Perangkat yang dapat berfungsi sebagai input sekaligus output adalah…|Layar sentuh|Keyboard|Speaker|Scanner|Layar sentuh menerima sentuhan dan menampilkan gambar.`;
+const $=id=>document.getElementById(id), stage=$('stage'), cv=$('cv'), ctx=cv.getContext('2d'), video=document.createElement('video');
+video.playsInline=video.muted=true;
+const load=()=>{try{return localStorage.getItem('sm-bank')}catch(e){return null}};
+const parse=t=>t.split('\n').map(l=>l.split('|').map(s=>s.trim())).filter(p=>p.length>=5&&p.slice(0,5).every(Boolean));
+$('bank').value=load()||DEFAULT;
+$('save').onclick=()=>{const n=parse($('bank').value).length;let m=n+' soal siap dipakai.';if(!n)m='Belum ada baris yang lengkap. Periksa tanda |.';else try{localStorage.setItem('sm-bank',$('bank').value)}catch(e){m+=' Hanya berlaku sampai halaman ditutup.'}$('saved').textContent=m};
+$('reset').onclick=()=>{$('bank').value=DEFAULT;$('save').click()};
+
+let S={}, zones=[], landmarker, stream, raf, phase='off', hold=0, held=-1, armed=false, clock, auto;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const show=id=>['menu','game','result'].forEach(s=>$(s).hidden=s!==id);
+let layout=[[.17,.25],[.83,.25],[.17,.7],[.83,.7]];
+let run=0;
+
+$('start').onclick=async()=>{
+  const all=parse($('bank').value);
+  if(!all.length){alert('Soal belum lengkap. Buka Menu guru.');return}
+  S={list:shuffle(all).slice(0,+$('count').value),i:0,score:0,wrong:[],quiz:$('mode').value==='kuis',cam:$('ctrl').value==='cam'};
+  show('game');clearRound();
+  S.cam?await startCamera():useTouch();
+};
+function clearRound(){clearInterval(clock);clearTimeout(auto);zones.forEach(z=>z.remove());zones=[];['q','explain','info','status'].forEach(i=>$(i).textContent='');$('next').hidden=true}
+function stopCamera(){run++;cancelAnimationFrame(raf);stream&&stream.getTracks().forEach(t=>t.stop());stream=null;phase='off'}
+function useTouch(msg){
+  stopCamera();S.cam=false;stage.style.aspectRatio=stage.style.maxWidth='';stage.classList.add('touch');$('skipCal').hidden=$('recal').hidden=true;
+  ask();if(msg)$('status').textContent=msg;
+}
+async function startCamera(){
+  stopCamera();const me=run;
+  stage.classList.remove('touch');$('skipCal').hidden=false;$('recal').hidden=true;
+  $('q').textContent='Kalibrasi kamera';
+  $('status').textContent='Memuat kamera dan pendeteksi gerak…';
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'}});
+    if(me!==run){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;video.srcObject=s;await video.play();
+    if(!landmarker){
+      const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+      const V=await import(base+'/vision_bundle.mjs');
+      const files=await V.FilesetResolver.forVisionTasks(base+'/wasm');
+      const make=delegate=>V.PoseLandmarker.createFromOptions(files,{baseOptions:{delegate,modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'},runningMode:'VIDEO',numPoses:1});
+      landmarker=await make('GPU').catch(()=>make('CPU'));
+    }
+    if(me!==run)return;
+    cv.width=video.videoWidth;cv.height=video.videoHeight;stage.style.aspectRatio=cv.width+'/'+cv.height;
+    stage.style.maxWidth='calc(68vh * '+cv.width/cv.height+')';
+    phase='cal';hold=0;loop();
+  }catch(e){if(me===run)useTouch('Kamera atau pendeteksi gerak tidak dapat dibuka. Periksa izin kamera dan internet. Permainan dilanjutkan dengan sentuh atau mouse.')}
+}
+function loop(){
+  raf=requestAnimationFrame(loop);
+  if(video.readyState<2)return;
+  const now=performance.now(), p=landmarker.detectForVideo(video,now).landmarks[0];
+  ctx.save();ctx.translate(cv.width,0);ctx.scale(-1,1);ctx.drawImage(video,0,0,cv.width,cv.height);ctx.restore();
+  const hands=p?[p[15],p[16]].filter(h=>h.visibility>.5).map(h=>({x:1-h.x,y:h.y})):[];
+  ctx.fillStyle='#f2c14e';hands.forEach(h=>{ctx.beginPath();ctx.arc(h.x*cv.width,h.y*cv.height,16,0,7);ctx.fill()});
+  if(phase==='cal')calibrate(p,now);else if(phase==='play')detect(hands,now);
+}
+function calibrate(p,now){
+  let msg='Berdirilah menghadap kamera.';
+  if(p&&p[11].visibility>.6&&p[12].visibility>.6){
+    const w=Math.abs(p[11].x-p[12].x), x=1-(p[11].x+p[12].x)/2, y=(p[11].y+p[12].y)/2;
+    if(w>.27)msg='Terlalu dekat, mundur sedikit.';
+    else if(w<.11)msg='Terlalu jauh, maju sedikit.';
+    else if(x<.38||x>.62)msg='Geser ke tengah layar.';
+    else if(y<.25||y>.75)msg='Atur kamera agar bahu berada di tengah.';
+    else{
+      hold=hold||now;msg='Posisi bagus, tahan… '+Math.ceil((2000-now+hold)/1000);
+      if(now-hold>2000){
+        const c=v=>Math.max(.16,Math.min(.84,v)), l=c(x-w*1.7), r=c(x+w*1.7), t=Math.max(.13,Math.min(.55,y-w)), b=Math.min(.87,t+Math.max(.3,w*1.8));
+        layout=[[l,t],[r,t],[l,b],[r,b]];
+        $('skipCal').hidden=true;$('recal').hidden=false;ask();return;
+      }
+      $('status').textContent=msg;return;
+    }
+  }
+  hold=0;$('status').textContent=msg;
+}
+function detect(hands,now){
+  const inside=z=>hands.some(h=>Math.abs(h.x-z.dataset.x)<.14&&Math.abs(h.y-z.dataset.y)<.11);
+  const i=zones.findIndex(inside);
+  if(!armed){armed=hands.length>0&&i<0;$('status').textContent=armed?'':'Turunkan tangan ke dekat badan.';return}
+  if(i!==held){held=i;hold=now}
+  if(i<0){$('status').textContent='Arahkan tangan ke jawaban dan tahan.';return}
+  const pct=Math.min(100,(now-hold)/15|0);
+  $('status').textContent='Memilih '+(i+1)+': '+pct+'%';
+  if(pct===100)answer(i);
+}
+function ask(){
+  clearRound();const d=S.list[S.i];
+  $('q').textContent=d[0];
+  $('info').textContent='Soal '+(S.i+1)+' dari '+S.list.length+(S.quiz?', skor '+S.score:', mode latihan');
+  S.opts=shuffle(d.slice(1,5));
+  S.opts.forEach((t,i)=>{
+    const b=document.createElement('button');b.className='zone';b.textContent=(i+1)+'. '+t;
+    const[x,y]=layout[i];b.dataset.x=x;b.dataset.y=y;b.style.left=x*100+'%';b.style.top=y*100+'%';
+    b.onclick=()=>answer(i);stage.append(b);zones.push(b);
+  });
+  armed=false;held=-1;phase='play';
+  if(S.quiz){let left=+$('time').value;const tick=()=>{$('info').textContent='Soal '+(S.i+1)+' dari '+S.list.length+', skor '+S.score+', sisa '+left+' detik';if(left--<=0)answer(-1)};tick();clock=setInterval(tick,1000)}
+}
+function answer(i){
+  if(phase!=='play')return;
+  const d=S.list[S.i], right=S.opts.indexOf(d[1]), ok=i===right;
+  if(!ok&&!S.quiz){
+    zones[i].classList.add('no');zones[i].disabled=true;armed=false;
+    $('explain').textContent='Belum tepat. Petunjuk: '+(d[5]||'coba jawaban lain.');return;
+  }
+  phase='wait';clearInterval(clock);
+  zones[right].classList.add('ok');
+  if(i>=0&&!ok)zones[i].classList.add('no');
+  if(ok)S.score++;else S.wrong.push(d);
+  $('status').textContent=ok?'Benar!':i<0?'Waktu habis.':'Belum tepat.';
+  $('explain').textContent=d[5]||'';
+  $('next').hidden=false;auto=setTimeout(advance,5000);
+}
+function advance(){clearTimeout(auto);if(++S.i<S.list.length)ask();else finish()}
+function finish(){
+  clearRound();stopCamera();show('result');
+  const who=$('name').value.trim()||'Pemain';
+  $('score').textContent=S.quiz?who+': '+Math.round(S.score/S.list.length*100)+' ('+S.score+' dari '+S.list.length+' benar)':who+' selesai berlatih.';
+  $('review').textContent='';
+  (S.wrong.length?S.wrong:[]).forEach(d=>{const p=document.createElement('p');p.textContent='Pelajari lagi: '+d[0]+' Jawaban: '+d[1];$('review').append(p)});
+}
+$('next').onclick=advance;
+$('back').onclick=$('again').onclick=()=>{stopCamera();clearRound();show('menu')};
+$('skipCal').onclick=()=>useTouch();
+$('recal').onclick=()=>{if(phase!=='play')return;clearRound();phase='cal';hold=0;$('q').textContent='Kalibrasi kamera'};
+document.addEventListener('keydown',e=>{if(!$('game').hidden&&zones[e.key-1]&&!zones[e.key-1].disabled)answer(e.key-1)});
+</script>
+</body>
+</html>
